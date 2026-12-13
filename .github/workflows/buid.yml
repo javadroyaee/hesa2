@@ -1,0 +1,63 @@
+name: Build JRweb Accounting APK
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+env:
+  GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.7'
+
+      - name: Decode Keystore if available
+        id: keystore
+        continue-on-error: true
+        run: |
+          if [ -n "${{ secrets.KEY }}" ]; then
+            echo "${{ secrets.KEY }}" | base64 -d > app/release.jks
+            echo "HAS_KEY=true" >> $GITHUB_ENV
+          else
+            echo "HAS_KEY=false" >> $GITHUB_ENV
+          fi
+
+      - name: Build APK
+        run: |
+          if [ "$HAS_KEY" = "true" ]; then
+            gradle assembleRelease --no-daemon --stacktrace
+          else
+            gradle assembleDebug --no-daemon --stacktrace
+          fi
+
+      - name: Rename APK for easy install
+        run: |
+          mkdir -p output
+          if [ -f app/build/outputs/apk/release/app-release.apk ]; then
+            cp app/build/outputs/apk/release/app-release.apk output/JRweb-Hesabdari.apk
+          elif [ -f app/build/outputs/apk/release/app-release-unsigned.apk ]; then
+            cp app/build/outputs/apk/release/app-release-unsigned.apk output/JRweb-Hesabdari-unsigned.apk
+          else
+            cp app/build/outputs/apk/debug/app-debug.apk output/JRweb-Hesabdari.apk
+          fi
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: JRweb-Hesabdari-APK
+          path: output/*.apk
